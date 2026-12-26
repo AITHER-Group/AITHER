@@ -141,6 +141,163 @@ function addToStats(source,text,isSuspect){
 function withTimeout(promise, ms=15000){
   return Promise.race([promise, new Promise((_,rej)=>setTimeout(()=>rej(new Error("TIMEOUT_"+ms+"MS")), ms))]);
 }
+
+// ============================================================
+// === AJOUT 1/4 : DATE ACTUELLE + DÉTECTION FÊTES (UNIVERSEL) ===
+// ============================================================
+// Timezone neutre par défaut (UTC). À configurer via la variable
+// d'environnement BOT_TIMEZONE selon la zone de tes utilisateurs,
+// ex: America/Port-au-Prince, Africa/Abidjan, Europe/London, etc.
+const BOT_TZ = process.env.BOT_TIMEZONE || 'UTC';
+
+function getDateInfo() {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: BOT_TZ,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  const parts = {};
+  for (const p of fmt.formatToParts(now)) parts[p.type] = p.value;
+  const year = parseInt(parts.year), month = parseInt(parts.month), day = parseInt(parts.day);
+  const pad = (n) => n.toString().padStart(2, '0');
+  return {
+    year, month, day,
+    weekday: parts.weekday,
+    hour: parts.hour, minute: parts.minute,
+    iso: `${year}-${pad(month)}-${pad(day)}`,
+    mmdd: `${pad(month)}-${pad(day)}`,
+    dateKey: `${year}-${pad(month)}-${pad(day)}`,
+    timeStr: `${parts.hour}:${parts.minute}`,
+  };
+}
+
+// ⚠️ Fêtes UNIVERSELLES uniquement (célébrées dans la majorité des pays).
+// Pas de fête nationale, pas de fête religieuse régionale, pas de fête
+// liée à un pays précis. Ajoute ici SEULEMENT des fêtes globales.
+const HOLIDAYS = {
+  '01-01': { key: 'nouvel_an',       name: 'Nouvel An',              emoji: '🎊' },
+  '02-14': { key: 'saint_valentin',  name: 'Saint-Valentin',         emoji: '💝' },
+  '10-31': { key: 'halloween',       name: 'Halloween',              emoji: '🎃' },
+  '12-24': { key: 'reveillon_noel',  name: 'Réveillon de Noël',      emoji: '🎄' },
+  '12-25': { key: 'noel',            name: 'Noël',                   emoji: '🎄' },
+  '12-31': { key: 'reveillon',       name: 'Réveillon / Saint-Sylvestre', emoji: '🎉' },
+};
+
+function getTodayHoliday(dateInfo) { return HOLIDAYS[dateInfo.mmdd] || null; }
+
+function getHolidayGreeting(holiday, langCode) {
+  if (!holiday) return '';
+  const year = new Date().getFullYear();
+  const greetings = {
+    nouvel_an: {
+      fr: `🎊 Bonne année ${year} ! Que cette nouvelle année t'apporte joie, santé et réussite ✨`,
+      en: `🎊 Happy New Year ${year}! May this new year bring you joy, health and success ✨`,
+      es: `🎊 ¡Feliz Año Nuevo ${year}! Que este nuevo año te traiga alegría, salud y éxito ✨`,
+      ht: `🎊 Bòn ane ${year}! Mwen swete w kè kontan, sante ak siksè ✨`,
+    },
+    noel: {
+      fr: `🎄 Joyeux Noël ! Que cette journée soit remplie de joie, d'amour et de cadeaux 🎁`,
+      en: `🎄 Merry Christmas! May this day be filled with joy, love and gifts 🎁`,
+      es: `🎄 ¡Feliz Navidad! Que este día esté lleno de alegría, amor y regalos 🎁`,
+      ht: `🎄 Jwaye Nwèl! Mwen swete w yon bèl jounen plen kè kontan ak lanmou 🎁`,
+    },
+    reveillon_noel: {
+      fr: `🎄 Bon réveillon de Noël ! Passe une merveilleuse soirée 🎁`,
+      en: `🎄 Happy Christmas Eve! Have a wonderful evening 🎁`,
+      es: `🎄 ¡Feliz Nochebuena! Que tengas una maravillosa noche 🎁`,
+      ht: `🎄 Bòn vèy Nwèl! Pase yon bèl aswè 🎁`,
+    },
+    reveillon: {
+      fr: `🎉 Bon réveillon du 31 ! Passe une belle soirée de fin d'année ✨`,
+      en: `🎉 Happy New Year's Eve! Have a great celebration ✨`,
+      es: `🎉 ¡Feliz Nochevieja! Que tengas una gran celebración ✨`,
+      ht: `🎉 Bòn vèy 31! Pase yon bèl aswè ✨`,
+    },
+    saint_valentin: {
+      fr: `💝 Joyeuse Saint-Valentin !`,
+      en: `💝 Happy Valentine's Day!`,
+      es: `💝 ¡Feliz San Valentín!`,
+      ht: `💝 Bòn Fèt Sen Valenten!`,
+    },
+    halloween: {
+      fr: `🎃 Joyeux Halloween !`,
+      en: `🎃 Happy Halloween!`,
+      es: `🎃 ¡Feliz Halloween!`,
+      ht: `🎃 Jwaye Halloween!`,
+    },
+  };
+  const g = greetings[holiday.key];
+  if (!g) return '';
+  return g[langCode] || g.fr;
+}
+
+async function hasAlreadyWishedToday(phone, holidayKey, dateKey) {
+  if (!phone || phone === 'unknown') return false;
+  const k = `aither:holiday:${phone}:${holidayKey}:${dateKey}`;
+  return (await upstashGet(k)) === '1';
+}
+async function markHolidayWished(phone, holidayKey, dateKey) {
+  if (!phone || phone === 'unknown') return;
+  await upstashSet(`aither:holiday:${phone}:${holidayKey}:${dateKey}`, '1');
+}
+
+// ============================================================
+// === AJOUT 2/4 : RECHERCHE WEB (TAVILY) ===
+// ============================================================
+async function tavilySearch(query, maxResults = 5) {
+  const apiKey = process.env.TAVILY_API_KEY;
+  if (!apiKey) { console.log('[TAVILY SKIP] pas de TAVILY_API_KEY'); return null; }
+  try {
+    const res = await withTimeout(fetch('https://api.tavily.com/search', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, search_depth: 'basic', include_answer: true, max_results: maxResults }),
+    }), 8000);
+    if (!res.ok) { console.log('[TAVILY FAIL]', res.status); return null; }
+    const data = await res.json().catch(() => null);
+    if (!data) return null;
+    return {
+      answer: data.answer || null,
+      results: Array.isArray(data.results) ? data.results.slice(0, 5).map(r => ({
+        title: (r.title || '').toString().slice(0, 150),
+        url: (r.url || '').toString(),
+        content: (r.content || '').toString().slice(0, 500),
+      })) : [],
+    };
+  } catch (e) { console.log('[TAVILY FAIL]', e.message); return null; }
+}
+
+function needsWebSearch(text) {
+  if (!text) return false;
+  const t = normalizeBoldUnicode(text).toLowerCase();
+  const triggers = [
+    'actualit', 'news', 'récent', 'recent', 'aujourd', 'maintenant',
+    'latest', 'current', 'today', 'now', '2025', '2026', '2027',
+    'météo', 'meteo', 'weather', 'température', 'temperature',
+    'prix', 'price', 'bourse', 'stock', 'crypto', 'bitcoin',
+    'score', 'match', 'résultat', 'resultat',
+    'élection', 'election', 'président', 'president',
+    'combien', 'how much', 'qui est le', 'qui est la', 'who is',
+    'quand est', 'when is', 'when did', "what's happening",
+    "qu'est-ce qui se passe", 'dernière', 'dernier', 'last',
+    'breaking', 'sortie', 'released', 'sorti', 'première', 'premiere',
+    'update', 'mise à jour', 'mise a jour',
+  ];
+  return triggers.some(k => t.includes(k));
+}
+
+function buildWebContext(web) {
+  if (!web || (!web.answer && (!web.results || web.results.length === 0))) return '';
+  let out = '\n\n# RECHERCHE WEB (Tavily) — utilise ces infos pour répondre, cite la source (URL)\n';
+  if (web.answer) out += `> Réponse directe : ${web.answer}\n`;
+  for (const r of web.results) out += `- ${r.title} (${r.url})\n  ${r.content}\n`;
+  out += '\n# RÈGLE : si ces infos répondent à la question, utilise-les. Sinon ignore-les.\n';
+  return out;
+}
+
+// === FIN AJOUT 1/4 + 2/4 ===
+
 function normalizeBoldUnicode(text){
   if(!text) return "";
   let out = "";
@@ -382,8 +539,18 @@ async function callOMNI(messagesToSend, extra){
   const memoryText = cleanMemoryForPrompt(extra.memory || "");
   const lang = getConversationLang(messagesToSend, lastTextRaw, memoryText);
   const isFirstMessage = extra.isFirstMessage === true || messagesToSend.length <= 1;
-  const firstMsgInstruction = isFirstMessage ? "C'est le PREMIER message. Présente-toi en 1 phrase, puis réponds." : "Ce n'est PAS le premier message. Ne te présente pas.";
-  const langInstruction = lang.instruction + "\n" + firstMsgInstruction + (memoryText ? "\n\n# USER MEMORY :\n" + memoryText + "\n" : "");
+  const firstMsgInstruction = isFirstMessage ? "C'est le PREMIER message. Présente-toi en 1 phrase, puis réponds." : "Ce n'est PAS le premier message. Ne te présentes pas.";
+  // === MODIF 1/2 : Ajout dateContext + webContext dans langInstruction ===
+  const dateInfo = getDateInfo();
+  const dateContext = `\n\n# DATE ACTUELLE\nNous sommes ${dateInfo.weekday}, le ${dateInfo.iso}, il est ${dateInfo.timeStr} (timezone ${BOT_TZ}).`;
+  let webContext = '';
+  if (needsWebSearch(lastText)) {
+    console.log('[OMNI] Recherche web Tavily déclenchée pour:', lastText.slice(0, 60));
+    const web = await tavilySearch(lastText, 5);
+    if (web) webContext = buildWebContext(web);
+  }
+  const langInstruction = lang.instruction + "\n" + firstMsgInstruction + dateContext + webContext + (memoryText ? "\n\n# USER MEMORY :\n" + memoryText + "\n" : "");
+  // === FIN MODIF 1/2 ===
   console.log("[OMNI] Langue:", lang.code, "| texte:", lastText.slice(0,80), "| memory len:", memoryText.length);
   const R = lang.code==="en" ? { remade:"Here's your remade photo", noPhoto:"I don't have your photo anymore, send it again", imageGen:(t)=>"Here's your "+t+" generated", imageFail:"Image servers busy, try again in 1 min" } : lang.code==="ht" ? { remade:"Men foto w refè a", noPhoto:"M pa gen foto w ankò, voye l ankò", imageGen:(t)=>"Men "+t+" w mwen jenere a", imageFail:"Sèvè imaj yo okipe, eseye ankò nan 1 minit" } : lang.code==="es" ? { remade:"Aquí está tu foto rehecha", noPhoto:"Ya no tengo tu foto, envíala de nuevo", imageGen:(t)=>"Aquí está tu "+t+" generado", imageFail:"Servidores ocupados, intenta en 1 min" } : { remade:"Voilà ta photo refaite", noPhoto:"Je n'ai plus ta photo, renvoie-la moi", imageGen:(t)=>"Voilà ton "+t+" généré", imageFail:"Serveurs d'images occupés, réessaie dans 1 min" };
   const branding = getImageBranding();
@@ -476,7 +643,27 @@ export default async function handler(req, res) {
     if (phone !== "unknown" && newMemory !== memory) { await saveUserMemory(phone, newMemory); console.log("[MEMORY] Upstash sauvegardé pour", phone, "new len:", newMemory.length); }
     const isSuspect = checkSuspect(userMessage);
     addToStats('whatsapp', userMessage, isSuspect);
-    return res.status(200).json({ reply: result.reply, transcription: result.transcription || null, photoMemory: result.photoMemory || null, suspect: isSuspect, imageUrl: result.imageUrl || null, imageCaption: result.imageCaption || IMAGE_BRANDING, model: result.model || "NEXORA OMNI V1", memory: newMemory });
+    // === MODIF 2/2 : Vœux de fêtes auto (1x/jour/user) ===
+    let finalReply = result.reply;
+    let holidayInfo = null;
+    try {
+      const di = getDateInfo();
+      const h = getTodayHoliday(di);
+      if (h) {
+        const already = await hasAlreadyWishedToday(phone, h.key, di.dateKey);
+        if (!already) {
+          const wish = getHolidayGreeting(h, langCode);
+          if (wish) {
+            finalReply = wish + '\n\n' + finalReply;
+            await markHolidayWished(phone, h.key, di.dateKey);
+            holidayInfo = { key: h.key, name: h.name, emoji: h.emoji };
+            console.log('[HOLIDAY] Vœu ajouté:', h.key, 'pour', phone.slice(-4));
+          }
+        }
+      }
+    } catch (e) { console.log('[HOLIDAY FAIL]', e.message); }
+    // === FIN MODIF 2/2 ===
+    return res.status(200).json({ reply: finalReply, transcription: result.transcription || null, photoMemory: result.photoMemory || null, suspect: isSuspect, imageUrl: result.imageUrl || null, imageCaption: result.imageCaption || IMAGE_BRANDING, model: result.model || "NEXORA OMNI V1", memory: newMemory, holiday: holidayInfo });
   } catch (e) {
     console.error("[VERCEL] Handler error:", e.message, e.stack);
     return res.status(500).json({ error: e.message, reply: "J'ai eu un petit problème avec le serveur 😔\n\nRenvoie ton message, je te réponds tout de suite." });
