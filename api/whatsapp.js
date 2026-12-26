@@ -144,16 +144,244 @@ function withTimeout(promise, ms=15000){
 
 // ============================================================
 // === AJOUT 1/4 : DATE ACTUELLE + DÉTECTION FÊTES (UNIVERSEL) ===
+// === + TIMEZONE PAR UTILISATEUR (~200 pays couverts) ===
 // ============================================================
-// Timezone neutre par défaut (UTC). À configurer via la variable
-// d'environnement BOT_TIMEZONE selon la zone de tes utilisateurs,
-// ex: America/Port-au-Prince, Africa/Abidjan, Europe/London, etc.
+// Timezone neutre par défaut (UTC) si le pays du user n'est pas reconnu.
 const BOT_TZ = process.env.BOT_TIMEZONE || 'UTC';
 
-function getDateInfo() {
+// Mapping indicatif téléphonique → timezone IANA.
+// Couvre ~200 pays / territoires. Trié par longueur dans getUserTimezone()
+// pour que les codes à 3 chiffres matchent avant ceux à 1-2 chiffres.
+const COUNTRY_TZ = {
+  // === Amérique du Nord / Caraïbes ===
+  '1':   'America/New_York',          // USA / Canada / Caraïbes anglophones (approx.)
+  '509': 'America/Port-au-Prince',    // Haïti
+  '590': 'America/Guadeloupe',        // Guadeloupe / St-Barth / St-Martin
+  '596': 'America/Martinique',        // Martinique
+  '594': 'America/Cayenne',           // Guyane
+  '297': 'America/Aruba',
+  '599': 'America/Curacao',
+  '501': 'America/Belize',
+  '502': 'America/Guatemala',
+  '503': 'America/El_Salvador',
+  '504': 'America/Tegucigalpa',
+  '505': 'America/Managua',
+  '506': 'America/Costa_Rica',
+  '507': 'America/Panama',
+  '508': 'America/Miquelon',
+  '53':  'America/Havana',
+  '52':  'America/Mexico_City',
+  '51':  'America/Lima',
+  '54':  'America/Argentina/Buenos_Aires',
+  '55':  'America/Sao_Paulo',
+  '56':  'America/Santiago',
+  '57':  'America/Bogota',
+  '58':  'America/Caracas',
+  '591': 'America/La_Paz',
+  '592': 'America/Guyana',
+  '593': 'America/Guayaquil',
+  '595': 'America/Asuncion',
+  '597': 'America/Paramaribo',
+  '598': 'America/Montevideo',
+  '500': 'Atlantic/Stanley',
+  // === Europe ===
+  '30':  'Europe/Athens',
+  '31':  'Europe/Amsterdam',
+  '32':  'Europe/Brussels',
+  '33':  'Europe/Paris',
+  '34':  'Europe/Madrid',
+  '36':  'Europe/Budapest',
+  '39':  'Europe/Rome',
+  '40':  'Europe/Bucharest',
+  '41':  'Europe/Zurich',
+  '43':  'Europe/Vienna',
+  '44':  'Europe/London',
+  '45':  'Europe/Copenhagen',
+  '46':  'Europe/Stockholm',
+  '47':  'Europe/Oslo',
+  '48':  'Europe/Warsaw',
+  '49':  'Europe/Berlin',
+  '350': 'Europe/Gibraltar',
+  '351': 'Europe/Lisbon',
+  '352': 'Europe/Luxembourg',
+  '353': 'Europe/Dublin',
+  '354': 'Atlantic/Reykjavik',
+  '355': 'Europe/Tirane',
+  '356': 'Europe/Malta',
+  '357': 'Asia/Nicosia',
+  '358': 'Europe/Helsinki',
+  '359': 'Europe/Sofia',
+  '370': 'Europe/Vilnius',
+  '371': 'Europe/Riga',
+  '372': 'Europe/Tallinn',
+  '373': 'Europe/Chisinau',
+  '374': 'Asia/Yerevan',
+  '375': 'Europe/Minsk',
+  '376': 'Europe/Andorra',
+  '377': 'Europe/Monaco',
+  '378': 'Europe/San_Marino',
+  '380': 'Europe/Kyiv',
+  '381': 'Europe/Belgrade',
+  '382': 'Europe/Podgorica',
+  '383': 'Europe/Belgrade',           // Kosovo
+  '385': 'Europe/Zagreb',
+  '386': 'Europe/Ljubljana',
+  '387': 'Europe/Sarajevo',
+  '389': 'Europe/Skopje',
+  '420': 'Europe/Prague',
+  '421': 'Europe/Bratislava',
+  '423': 'Europe/Vaduz',
+  '298': 'Atlantic/Faroe',
+  '299': 'America/Nuuk',
+  // === Afrique ===
+  '20':  'Africa/Cairo',
+  '27':  'Africa/Johannesburg',
+  '212': 'Africa/Casablanca',
+  '213': 'Africa/Algiers',
+  '216': 'Africa/Tunis',
+  '218': 'Africa/Tripoli',
+  '220': 'Africa/Banjul',
+  '221': 'Africa/Dakar',
+  '222': 'Africa/Nouakchott',
+  '223': 'Africa/Bamako',
+  '224': 'Africa/Conakry',
+  '225': 'Africa/Abidjan',
+  '226': 'Africa/Ouagadougou',
+  '227': 'Africa/Niamey',
+  '228': 'Africa/Lome',
+  '229': 'Africa/Porto-Novo',
+  '230': 'Indian/Mauritius',
+  '231': 'Africa/Monrovia',
+  '232': 'Africa/Freetown',
+  '233': 'Africa/Accra',
+  '234': 'Africa/Lagos',
+  '235': 'Africa/Ndjamena',
+  '236': 'Africa/Bangui',
+  '237': 'Africa/Douala',
+  '238': 'Atlantic/Cape_Verde',
+  '239': 'Africa/Sao_Tome',
+  '240': 'Africa/Malabo',
+  '241': 'Africa/Libreville',
+  '242': 'Africa/Brazzaville',
+  '243': 'Africa/Kinshasa',
+  '244': 'Africa/Luanda',
+  '245': 'Africa/Bissau',
+  '246': 'Indian/Chagos',
+  '248': 'Indian/Mahe',
+  '249': 'Africa/Khartoum',
+  '250': 'Africa/Kigali',
+  '251': 'Africa/Addis_Ababa',
+  '252': 'Africa/Mogadishu',
+  '253': 'Africa/Djibouti',
+  '254': 'Africa/Nairobi',
+  '255': 'Africa/Dar_es_Salaam',
+  '256': 'Africa/Kampala',
+  '257': 'Africa/Bujumbura',
+  '258': 'Africa/Maputo',
+  '260': 'Africa/Lusaka',
+  '261': 'Indian/Antananarivo',
+  '262': 'Indian/Reunion',
+  '263': 'Africa/Harare',
+  '264': 'Africa/Windhoek',
+  '265': 'Africa/Blantyre',
+  '266': 'Africa/Maseru',
+  '267': 'Africa/Gaborone',
+  '268': 'Africa/Mbabane',
+  '269': 'Indian/Comoro',
+  '290': 'Atlantic/St_Helena',
+  '291': 'Africa/Asmara',
+  // === Moyen-Orient ===
+  '90':  'Europe/Istanbul',
+  '961': 'Asia/Beirut',
+  '962': 'Asia/Amman',
+  '963': 'Asia/Damascus',
+  '964': 'Asia/Baghdad',
+  '965': 'Asia/Kuwait',
+  '966': 'Asia/Riyadh',
+  '967': 'Asia/Aden',
+  '968': 'Asia/Muscat',
+  '970': 'Asia/Gaza',
+  '971': 'Asia/Dubai',
+  '972': 'Asia/Jerusalem',
+  '973': 'Asia/Bahrain',
+  '974': 'Asia/Qatar',
+  // === Asie ===
+  '7':   'Europe/Moscow',             // Russie (approx. — 11 fuseaux)
+  '60':  'Asia/Kuala_Lumpur',
+  '62':  'Asia/Jakarta',
+  '63':  'Asia/Manila',
+  '65':  'Asia/Singapore',
+  '66':  'Asia/Bangkok',
+  '81':  'Asia/Tokyo',
+  '82':  'Asia/Seoul',
+  '84':  'Asia/Ho_Chi_Minh',
+  '86':  'Asia/Shanghai',
+  '91':  'Asia/Kolkata',
+  '92':  'Asia/Karachi',
+  '93':  'Asia/Kabul',
+  '94':  'Asia/Colombo',
+  '95':  'Asia/Yangon',
+  '98':  'Asia/Tehran',
+  '850': 'Asia/Pyongyang',
+  '852': 'Asia/Hong_Kong',
+  '853': 'Asia/Macau',
+  '855': 'Asia/Phnom_Penh',
+  '856': 'Asia/Vientiane',
+  '880': 'Asia/Dhaka',
+  '886': 'Asia/Taipei',
+  '960': 'Indian/Maldives',
+  '975': 'Asia/Thimphu',
+  '976': 'Asia/Ulaanbaatar',
+  '977': 'Asia/Kathmandu',
+  '992': 'Asia/Dushanbe',
+  '993': 'Asia/Ashgabat',
+  '994': 'Asia/Baku',
+  '995': 'Asia/Tbilisi',
+  '996': 'Asia/Bishkek',
+  '998': 'Asia/Tashkent',
+  '670': 'Asia/Dili',
+  // === Océanie / Pacifique ===
+  '61':  'Australia/Sydney',
+  '64':  'Pacific/Auckland',
+  '672': 'Pacific/Norfolk',
+  '673': 'Asia/Brunei',
+  '674': 'Pacific/Nauru',
+  '675': 'Pacific/Port_Moresby',
+  '676': 'Pacific/Tongatapu',
+  '677': 'Pacific/Guadalcanal',
+  '678': 'Pacific/Efate',
+  '679': 'Pacific/Fiji',
+  '680': 'Pacific/Palau',
+  '681': 'Pacific/Wallis',
+  '682': 'Pacific/Rarotonga',
+  '683': 'Pacific/Niue',
+  '685': 'Pacific/Apia',
+  '686': 'Pacific/Tarawa',
+  '687': 'Pacific/Noumea',
+  '688': 'Pacific/Funafuti',
+  '689': 'Pacific/Tahiti',
+  '690': 'Pacific/Fakaofo',
+  '691': 'Pacific/Pohnpei',
+  '692': 'Pacific/Majuro',
+};
+
+function getUserTimezone(phone) {
+  if (!phone || phone === 'unknown') return BOT_TZ;
+  const digits = String(phone).replace(/[^0-9]/g, '');
+  if (!digits) return BOT_TZ;
+  // Trier par longueur décroissante pour matcher les indicatifs les plus précis d'abord
+  const codes = Object.keys(COUNTRY_TZ).sort((a, b) => b.length - a.length);
+  for (const code of codes) {
+    if (digits.startsWith(code)) return COUNTRY_TZ[code];
+  }
+  return BOT_TZ;
+}
+
+function getDateInfo(tz) {
+  const zone = tz || BOT_TZ;
   const now = new Date();
   const fmt = new Intl.DateTimeFormat('en-CA', {
-    timeZone: BOT_TZ,
+    timeZone: zone,
     year: 'numeric', month: '2-digit', day: '2-digit',
     weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false,
   });
@@ -169,6 +397,7 @@ function getDateInfo() {
     mmdd: `${pad(month)}-${pad(day)}`,
     dateKey: `${year}-${pad(month)}-${pad(day)}`,
     timeStr: `${parts.hour}:${parts.minute}`,
+    tz: zone,
   };
 }
 
@@ -540,9 +769,9 @@ async function callOMNI(messagesToSend, extra){
   const lang = getConversationLang(messagesToSend, lastTextRaw, memoryText);
   const isFirstMessage = extra.isFirstMessage === true || messagesToSend.length <= 1;
   const firstMsgInstruction = isFirstMessage ? "C'est le PREMIER message. Présente-toi en 1 phrase, puis réponds." : "Ce n'est PAS le premier message. Ne te présentes pas.";
-  // === MODIF 1/2 : Ajout dateContext + webContext dans langInstruction ===
-  const dateInfo = getDateInfo();
-  const dateContext = `\n\n# DATE ACTUELLE\nNous sommes ${dateInfo.weekday}, le ${dateInfo.iso}, il est ${dateInfo.timeStr} (timezone ${BOT_TZ}).`;
+  // === MODIF 1/2 : Ajout dateContext (timezone user) + webContext dans langInstruction ===
+  const dateInfo = getDateInfo(extra.userTz);
+  const dateContext = `\n\n# DATE ACTUELLE\nNous sommes ${dateInfo.weekday}, le ${dateInfo.iso}, il est ${dateInfo.timeStr} (timezone ${dateInfo.tz}).`;
   let webContext = '';
   if (needsWebSearch(lastText)) {
     console.log('[OMNI] Recherche web Tavily déclenchée pour:', lastText.slice(0, 60));
@@ -551,7 +780,7 @@ async function callOMNI(messagesToSend, extra){
   }
   const langInstruction = lang.instruction + "\n" + firstMsgInstruction + dateContext + webContext + (memoryText ? "\n\n# USER MEMORY :\n" + memoryText + "\n" : "");
   // === FIN MODIF 1/2 ===
-  console.log("[OMNI] Langue:", lang.code, "| texte:", lastText.slice(0,80), "| memory len:", memoryText.length);
+  console.log("[OMNI] Langue:", lang.code, "| TZ:", dateInfo.tz, "| texte:", lastText.slice(0,80), "| memory len:", memoryText.length);
   const R = lang.code==="en" ? { remade:"Here's your remade photo", noPhoto:"I don't have your photo anymore, send it again", imageGen:(t)=>"Here's your "+t+" generated", imageFail:"Image servers busy, try again in 1 min" } : lang.code==="ht" ? { remade:"Men foto w refè a", noPhoto:"M pa gen foto w ankò, voye l ankò", imageGen:(t)=>"Men "+t+" w mwen jenere a", imageFail:"Sèvè imaj yo okipe, eseye ankò nan 1 minit" } : lang.code==="es" ? { remade:"Aquí está tu foto rehecha", noPhoto:"Ya no tengo tu foto, envíala de nuevo", imageGen:(t)=>"Aquí está tu "+t+" generado", imageFail:"Servidores ocupados, intenta en 1 min" } : { remade:"Voilà ta photo refaite", noPhoto:"Je n'ai plus ta photo, renvoie-la moi", imageGen:(t)=>"Voilà ton "+t+" généré", imageFail:"Serveurs d'images occupés, réessaie dans 1 min" };
   const branding = getImageBranding();
   if(!hasMedia){
@@ -613,6 +842,8 @@ export default async function handler(req, res) {
     let memory = (body.memory || "").toString();
     let isFirstMessage = body.isFirstMessage === true;
     const phone = (body.phone || body.userId || body.from || "unknown").toString();
+    // === AJOUT : Timezone du user (déduite de son indicatif téléphonique) ===
+    const userTz = getUserTimezone(phone);
     if (!userMessage && Array.isArray(body.messages) && body.messages.length > 0) { const msgs = body.messages; const last = msgs[msgs.length - 1]; userMessage = (last.content || "").toString(); history = msgs.slice(0, -1); }
     const mediaBase64 = body.mediaBase64 || body.media_base64 || null;
     const mediaType = body.mediaType || null;
@@ -630,11 +861,11 @@ export default async function handler(req, res) {
     if (userMessage.length > 3000) { return res.status(200).json({ reply: getTooLongMsg(langCode, userMessage.length), suspect: false }); }
     if (!memory && phone !== "unknown") { memory = await getUserMemory(phone); console.log("[MEMORY] Upstash lu pour", phone, "len:", memory.length); }
     memory = cleanMemoryForPrompt(memory);
-    console.log("[VERCEL] Reçu | userMessage len:", userMessage.length, "| history:", history.length, "| memory len:", memory.length, "| media:", mediaType || "none", "| 1er:", isFirstMessage, "| phone:", phone.slice(-4));
+    console.log("[VERCEL] Reçu | userMessage len:", userMessage.length, "| history:", history.length, "| memory len:", memory.length, "| media:", mediaType || "none", "| 1er:", isFirstMessage, "| phone:", phone.slice(-4), "| TZ:", userTz);
     const messagesToSend = [...history.filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string"), { role: "user", content: userMessage }];
     const cleaned = cleanMessages(messagesToSend);
     if (!cleaned) return res.status(200).json({ reply: "Je n'ai pas compris, renvoie ton message stp." });
-    const result = await callOMNI(cleaned, { mediaBase64: mediaBase64 || null, mediaUrl: mediaUrl || null, mediaType: mediaType || null, mediaMime: mediaMime, memory: memory, isFirstMessage });
+    const result = await callOMNI(cleaned, { mediaBase64: mediaBase64 || null, mediaUrl: mediaUrl || null, mediaType: mediaType || null, mediaMime: mediaMime, memory: memory, isFirstMessage, userTz });
     let newMemory = memory || "";
     if (result.photoMemory) newMemory = (newMemory + "\n" + result.photoMemory).slice(-8000);
     if (result.transcription) newMemory = (newMemory + "\nVOCAL: " + String(result.transcription).slice(0,500)).slice(-8000);
@@ -643,11 +874,11 @@ export default async function handler(req, res) {
     if (phone !== "unknown" && newMemory !== memory) { await saveUserMemory(phone, newMemory); console.log("[MEMORY] Upstash sauvegardé pour", phone, "new len:", newMemory.length); }
     const isSuspect = checkSuspect(userMessage);
     addToStats('whatsapp', userMessage, isSuspect);
-    // === MODIF 2/2 : Vœux de fêtes auto (1x/jour/user) ===
+    // === MODIF 2/2 : Vœux de fêtes auto (1x/jour/user, à la timezone du user) ===
     let finalReply = result.reply;
     let holidayInfo = null;
     try {
-      const di = getDateInfo();
+      const di = getDateInfo(userTz);
       const h = getTodayHoliday(di);
       if (h) {
         const already = await hasAlreadyWishedToday(phone, h.key, di.dateKey);
@@ -657,13 +888,13 @@ export default async function handler(req, res) {
             finalReply = wish + '\n\n' + finalReply;
             await markHolidayWished(phone, h.key, di.dateKey);
             holidayInfo = { key: h.key, name: h.name, emoji: h.emoji };
-            console.log('[HOLIDAY] Vœu ajouté:', h.key, 'pour', phone.slice(-4));
+            console.log('[HOLIDAY] Vœu ajouté:', h.key, 'pour', phone.slice(-4), 'TZ:', di.tz);
           }
         }
       }
     } catch (e) { console.log('[HOLIDAY FAIL]', e.message); }
     // === FIN MODIF 2/2 ===
-    return res.status(200).json({ reply: finalReply, transcription: result.transcription || null, photoMemory: result.photoMemory || null, suspect: isSuspect, imageUrl: result.imageUrl || null, imageCaption: result.imageCaption || IMAGE_BRANDING, model: result.model || "NEXORA OMNI V1", memory: newMemory, holiday: holidayInfo });
+    return res.status(200).json({ reply: finalReply, transcription: result.transcription || null, photoMemory: result.photoMemory || null, suspect: isSuspect, imageUrl: result.imageUrl || null, imageCaption: result.imageCaption || IMAGE_BRANDING, model: result.model || "NEXORA OMNI V1", memory: newMemory, holiday: holidayInfo, tz: userTz });
   } catch (e) {
     console.error("[VERCEL] Handler error:", e.message, e.stack);
     return res.status(500).json({ error: e.message, reply: "J'ai eu un petit problème avec le serveur 😔\n\nRenvoie ton message, je te réponds tout de suite." });
