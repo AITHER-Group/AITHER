@@ -54,6 +54,7 @@ You are replying on WhatsApp. NEXORA OMNI V1 is AITHER's second assistant. NEXOR
 # IMAGE RULE - Generate only when user clearly asks with creation verb.
 # VOCAL RULE - You CAN listen, MUST transcribe.
 # MEDIA RULE - You CAN read photos, PDFs.
+# WEB SEARCH - Tu PEUX chercher sur le web via Tavily quand des résultats sont fournis dans le contexte (section RECHERCHE WEB). Si des résultats sont présents, utilise-les et cite les URLs. Si aucun résultat n'est fourni, ne prétends pas avoir cherché.
 # LONG TEXTE - Plus de 3000 caractères = demande en 3 parties.
 # NEXORA ONE+ / LITE - En production, pas encore dispo. Vidéo = LITE.
 # EMOTIONS - All emotions, not just funny.
@@ -501,12 +502,24 @@ function needsWebSearch(text) {
   if (!text) return false;
   const t = normalizeBoldUnicode(text).toLowerCase();
   const triggers = [
+    // Mots-clés temporels / actu
     'actualit', 'news', 'récent', 'recent', 'aujourd', 'maintenant',
+    'actuellement', 'en ce moment', 'cette semaine', 'ce mois',
     'latest', 'current', 'today', 'now', '2025', '2026', '2027',
+    // Recherche explicite
+    'recherche', 'cherche', 'chercher', 'trouve', 'trouver',
+    'google', 'web', 'internet', 'en ligne', 'enligne',
+    'search', 'look up', 'find info', 'check online',
+    // Business / concurrence / tendances
+    'concurrent', 'concurrents', 'concurrence', 'competitor',
+    'tendance', 'tendances', 'trend', 'trends', 'viral', 'viraux',
+    'marché', 'market', 'étude', 'etude', 'benchmark',
+    // Données live
     'météo', 'meteo', 'weather', 'température', 'temperature',
     'prix', 'price', 'bourse', 'stock', 'crypto', 'bitcoin',
     'score', 'match', 'résultat', 'resultat',
     'élection', 'election', 'président', 'president',
+    // Questions factuelles
     'combien', 'how much', 'qui est le', 'qui est la', 'who is',
     'quand est', 'when is', 'when did', "what's happening",
     "qu'est-ce qui se passe", 'dernière', 'dernier', 'last',
@@ -773,10 +786,19 @@ async function callOMNI(messagesToSend, extra){
   const dateInfo = getDateInfo(extra.userTz);
   const dateContext = `\n\n# DATE ACTUELLE\nNous sommes ${dateInfo.weekday}, le ${dateInfo.iso}, il est ${dateInfo.timeStr} (timezone ${dateInfo.tz}).`;
   let webContext = '';
+  let webWasSearched = false;
   if (needsWebSearch(lastText)) {
     console.log('[OMNI] Recherche web Tavily déclenchée pour:', lastText.slice(0, 60));
     const web = await tavilySearch(lastText, 5);
-    if (web) webContext = buildWebContext(web);
+    if (web && (web.answer || (web.results && web.results.length > 0))) {
+      webContext = buildWebContext(web);
+      webWasSearched = true;
+    } else {
+      console.log('[OMNI] Tavily: aucun résultat ou clé manquante');
+    }
+  }
+  if (webWasSearched) {
+    webContext += '\n# IMPORTANT : UNE RECHERCHE WEB A DÉJÀ ÉTÉ EFFECTUÉE POUR CE MESSAGE. Ne dis JAMAIS "je ne peux pas faire de recherche web". Utilise directement les résultats ci-dessus et réponds.\n';
   }
   const langInstruction = lang.instruction + "\n" + firstMsgInstruction + dateContext + webContext + (memoryText ? "\n\n# USER MEMORY :\n" + memoryText + "\n" : "");
   // === FIN MODIF 1/2 ===
