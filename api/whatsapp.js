@@ -662,7 +662,24 @@ function isSecretMessage(text){
   const low = normalizeBoldUnicode(text||"").toLowerCase();
   return (low.includes('code') && low.includes('administrateur')) || low.includes('admin code') || low.includes('kòd admin') || (low.includes('code') && low.includes('admin'));
 }
-const GEMINI_TEXT_MODELS = ["gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-2.5-flash-lite"];
+const GEMINI_TEXT_MODELS = [
+  // === Modèles Free / Lite (prioritaires : rapides + quota gratuit) ===
+  "gemini-2.5-flash-lite",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  // === Modèles Pro ===
+  "gemini-2.0-flash",
+  "gemini-2.5-flash",
+  "gemini-3.5-flash",
+  "gemini-3.6-flash",
+  "gemini-3.8-flash",
+  // === Modèles Pro / ENT (Enterprise) ===
+  "gemini-2.5-pro",
+  "gemini-3.1-pro",
+  "gemini-4-argon",
+  "gemini-4-carbon",
+  "gemini-4-neon"
+];
 const GEMINI_AUDIO_MODELS = ["gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"];
 const GEMINI_IMAGE_MODELS = ["gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"];
 function detectImageIntent(text){
