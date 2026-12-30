@@ -27,7 +27,7 @@ jobs:
         run: echo "$KEYSTORE_BASE64" | base64 -d > android/android.keystore
       - name: Generate Android project
         working-directory: android
-        run: printf 'y\n%.0s' $(seq 1 50) | bubblewrap update --skipVersionUpgrade || true
+        run: printf 'y\n\n\n\n\n' | bubblewrap update --skipVersionUpgrade || true
       - name: Build APK
         working-directory: android
         env:
@@ -35,7 +35,7 @@ jobs:
           BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.AITHER_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          printf 'y\n%.0s' $(seq 1 50) | bubblewrap build --skipPwaValidation --signingKeyPath ./android.keystore --signingKeyAlias aither 2>&1 | tee ../build.log
+          printf 'y\n\n\n\n\n\n\n\n' | bubblewrap build --skipPwaValidation --signingKeyPath ./android.keystore --signingKeyAlias aither 2>&1 | tee ../build.log
       - name: Show error in summary
         if: always()
         run: |
