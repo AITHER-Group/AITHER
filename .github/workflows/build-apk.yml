@@ -21,7 +21,6 @@ jobs:
           echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"/usr/local/lib/android/sdk\"}" > ~/.bubblewrap/config.json
           cat ~/.bubblewrap/config.json
           sudo ln -sfn "$(ls -d /usr/local/lib/android/sdk/cmdline-tools/* | head -1)" /usr/local/lib/android/sdk/tools
-          ls /usr/local/lib/android/sdk
       - name: Restore keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.AITHER_KEYSTORE_BASE64 }}
@@ -34,7 +33,15 @@ jobs:
         env:
           BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.AITHER_KEYSTORE_PASSWORD }}
           BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.AITHER_KEY_PASSWORD }}
-        run: yes | bubblewrap build --skipPwaValidation --signingKeyPath ./android.keystore --signingKeyAlias aither
+        run: |
+          set -o pipefail
+          yes | bubblewrap build --skipPwaValidation --signingKeyPath ./android.keystore --signingKeyAlias aither 2>&1 | tee ../build.log
+      - name: Show error in summary
+        if: always()
+        run: |
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          tail -60 build.log >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
