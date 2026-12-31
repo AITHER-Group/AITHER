@@ -10,17 +10,32 @@ android {
         applicationId = "com.aithergroup.aither"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "1.0"
+    }
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("AITHER_KEYSTORE_PATH")
+            if (ksPath != null) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("AITHER_KEYSTORE_PASSWORD")
+                keyAlias = "aither"
+                keyPassword = System.getenv("AITHER_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
