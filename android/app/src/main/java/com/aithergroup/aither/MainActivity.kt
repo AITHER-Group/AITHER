@@ -65,7 +65,6 @@ class MainActivity : ComponentActivity() {
         }
 
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
-            Text(debug, color = Accent, fontSize = 11.sp, modifier = Modifier.padding(8.dp))
             if (progress in 1..99) {
                 LinearProgressIndicator(
                     progress = { progress / 100f },
@@ -84,7 +83,6 @@ class MainActivity : ComponentActivity() {
                             domStorageEnabled = true
                             databaseEnabled = true
                             mediaPlaybackRequiresUserGesture = false
-                            cacheMode = WebSettings.LOAD_NO_CACHE
                             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                             allowFileAccess = true
                             loadWithOverviewMode = true
