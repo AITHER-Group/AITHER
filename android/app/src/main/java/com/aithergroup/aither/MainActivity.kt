@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         }
 
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
+            Text(debug, color = Accent, fontSize = 11.sp, modifier = Modifier.padding(8.dp))
             if (progress in 1..99) {
                 LinearProgressIndicator(
                     progress = { progress / 100f },
@@ -118,8 +119,8 @@ class MainActivity : ComponentActivity() {
                         }
                         webChromeClient = object : WebChromeClient() {
                             override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
-                                if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
-                                    debug = "JS ERREUR: " + msg.message() + " ligne " + msg.lineNumber()
+                                if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR || msg.messageLevel() == ConsoleMessage.MessageLevel.WARNING)
+                                    debug = debug + "\nJS: " + msg.message() + " ligne " + msg.lineNumber()
                                 return true
                             }
                             override fun onProgressChanged(view: WebView, newProgress: Int) {
