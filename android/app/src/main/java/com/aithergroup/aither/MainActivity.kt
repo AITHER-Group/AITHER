@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +38,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun AitherWebApp() {
         var progress by remember { mutableIntStateOf(0) }
+        var debug by remember { mutableStateOf("demarrage...") }
         var webView by remember { mutableStateOf<WebView?>(null) }
         var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
         var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
@@ -62,6 +65,7 @@ class MainActivity : ComponentActivity() {
         }
 
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
+            Text(debug, color = Accent, fontSize = 11.sp, modifier = Modifier.padding(8.dp))
             if (progress in 1..99) {
                 LinearProgressIndicator(
                     progress = { progress / 100f },
@@ -80,6 +84,8 @@ class MainActivity : ComponentActivity() {
                             domStorageEnabled = true
                             databaseEnabled = true
                             mediaPlaybackRequiresUserGesture = false
+                            cacheMode = WebSettings.LOAD_NO_CACHE
+                            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                             allowFileAccess = true
                             loadWithOverviewMode = true
                             useWideViewPort = true
@@ -88,6 +94,21 @@ class MainActivity : ComponentActivity() {
                         }
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                debug = "chargement: " + url
+                            }
+                            override fun onPageFinished(view: WebView, url: String) {
+                                view.evaluateJavascript(
+                                    "document.title + ' | corps:' + document.body.innerHTML.length + ' | texte:' + document.body.innerText.slice(0,80)"
+                                ) { r -> debug = "fini: " + url + "\n" + r }
+                            }
+                            override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+                                if (req.isForMainFrame) debug = "ERREUR " + err.errorCode + " " + err.description + " " + req.url
+                            }
+                            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, err: android.net.http.SslError) {
+                                debug = "ERREUR SSL " + err.primaryError + " " + err.url
+                                handler.cancel()
+                            }
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 val url = request.url.toString()
                                 if (url.startsWith("http://") || url.startsWith("https://")) return false
@@ -98,6 +119,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                                if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                                    debug = "JS ERREUR: " + msg.message() + " ligne " + msg.lineNumber()
+                                return true
+                            }
                             override fun onProgressChanged(view: WebView, newProgress: Int) {
                                 progress = newProgress
                             }
