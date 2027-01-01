@@ -402,75 +402,8 @@ function getDateInfo(tz) {
   };
 }
 
-// ⚠️ Fêtes UNIVERSELLES uniquement (célébrées dans la majorité des pays).
-// Pas de fête nationale, pas de fête religieuse régionale, pas de fête
-// liée à un pays précis. Ajoute ici SEULEMENT des fêtes globales.
-const HOLIDAYS = {
-  '01-01': { key: 'nouvel_an',       name: 'Nouvel An',              emoji: '🎊' },
-  '02-14': { key: 'saint_valentin',  name: 'Saint-Valentin',         emoji: '💝' },
-  '10-31': { key: 'halloween',       name: 'Halloween',              emoji: '🎃' },
-  '12-24': { key: 'reveillon_noel',  name: 'Réveillon de Noël',      emoji: '🎄' },
-  '12-25': { key: 'noel',            name: 'Noël',                   emoji: '🎄' },
-  '12-31': { key: 'reveillon',       name: 'Réveillon / Saint-Sylvestre', emoji: '🎉' },
-};
 
-function getTodayHoliday(dateInfo) { return HOLIDAYS[dateInfo.mmdd] || null; }
 
-function getHolidayGreeting(holiday, langCode) {
-  if (!holiday) return '';
-  const year = new Date().getFullYear();
-  const greetings = {
-    nouvel_an: {
-      fr: `🎊 Bonne année ${year} ! Que cette nouvelle année t'apporte joie, santé et réussite ✨`,
-      en: `🎊 Happy New Year ${year}! May this new year bring you joy, health and success ✨`,
-      es: `🎊 ¡Feliz Año Nuevo ${year}! Que este nuevo año te traiga alegría, salud y éxito ✨`,
-      ht: `🎊 Bòn ane ${year}! Mwen swete w kè kontan, sante ak siksè ✨`,
-    },
-    noel: {
-      fr: `🎄 Joyeux Noël ! Que cette journée soit remplie de joie, d'amour et de cadeaux 🎁`,
-      en: `🎄 Merry Christmas! May this day be filled with joy, love and gifts 🎁`,
-      es: `🎄 ¡Feliz Navidad! Que este día esté lleno de alegría, amor y regalos 🎁`,
-      ht: `🎄 Jwaye Nwèl! Mwen swete w yon bèl jounen plen kè kontan ak lanmou 🎁`,
-    },
-    reveillon_noel: {
-      fr: `🎄 Bon réveillon de Noël ! Passe une merveilleuse soirée 🎁`,
-      en: `🎄 Happy Christmas Eve! Have a wonderful evening 🎁`,
-      es: `🎄 ¡Feliz Nochebuena! Que tengas una maravillosa noche 🎁`,
-      ht: `🎄 Bòn vèy Nwèl! Pase yon bèl aswè 🎁`,
-    },
-    reveillon: {
-      fr: `🎉 Bon réveillon du 31 ! Passe une belle soirée de fin d'année ✨`,
-      en: `🎉 Happy New Year's Eve! Have a great celebration ✨`,
-      es: `🎉 ¡Feliz Nochevieja! Que tengas una gran celebración ✨`,
-      ht: `🎉 Bòn vèy 31! Pase yon bèl aswè ✨`,
-    },
-    saint_valentin: {
-      fr: `💝 Joyeuse Saint-Valentin !`,
-      en: `💝 Happy Valentine's Day!`,
-      es: `💝 ¡Feliz San Valentín!`,
-      ht: `💝 Bòn Fèt Sen Valenten!`,
-    },
-    halloween: {
-      fr: `🎃 Joyeux Halloween !`,
-      en: `🎃 Happy Halloween!`,
-      es: `🎃 ¡Feliz Halloween!`,
-      ht: `🎃 Jwaye Halloween!`,
-    },
-  };
-  const g = greetings[holiday.key];
-  if (!g) return '';
-  return g[langCode] || g.fr;
-}
-
-async function hasAlreadyWishedToday(phone, holidayKey, dateKey) {
-  if (!phone || phone === 'unknown') return false;
-  const k = `aither:holiday:${phone}:${holidayKey}:${dateKey}`;
-  return (await upstashGet(k)) === '1';
-}
-async function markHolidayWished(phone, holidayKey, dateKey) {
-  if (!phone || phone === 'unknown') return;
-  await upstashSet(`aither:holiday:${phone}:${holidayKey}:${dateKey}`, '1');
-}
 
 // ============================================================
 // === AJOUT 2/4 : RECHERCHE WEB (TAVILY) ===
@@ -913,27 +846,8 @@ export default async function handler(req, res) {
     if (phone !== "unknown" && newMemory !== memory) { await saveUserMemory(phone, newMemory); console.log("[MEMORY] Upstash sauvegardé pour", phone, "new len:", newMemory.length); }
     const isSuspect = checkSuspect(userMessage);
     addToStats('whatsapp', userMessage, isSuspect);
-    // === MODIF 2/2 : Vœux de fêtes auto (1x/jour/user, à la timezone du user) ===
     let finalReply = result.reply;
-    let holidayInfo = null;
-    try {
-      const di = getDateInfo(userTz);
-      const h = getTodayHoliday(di);
-      if (h) {
-        const already = await hasAlreadyWishedToday(phone, h.key, di.dateKey);
-        if (!already) {
-          const wish = getHolidayGreeting(h, langCode);
-          if (wish) {
-            finalReply = wish + '\n\n' + finalReply;
-            await markHolidayWished(phone, h.key, di.dateKey);
-            holidayInfo = { key: h.key, name: h.name, emoji: h.emoji };
-            console.log('[HOLIDAY] Vœu ajouté:', h.key, 'pour', phone.slice(-4), 'TZ:', di.tz);
-          }
-        }
-      }
-    } catch (e) { console.log('[HOLIDAY FAIL]', e.message); }
-    // === FIN MODIF 2/2 ===
-    return res.status(200).json({ reply: finalReply, transcription: result.transcription || null, photoMemory: result.photoMemory || null, suspect: isSuspect, imageUrl: result.imageUrl || null, imageCaption: result.imageCaption || IMAGE_BRANDING, model: result.model || "NEXORA OMNI V1", memory: newMemory, holiday: holidayInfo, tz: userTz });
+    return res.status(200).json({ reply: finalReply, transcription: result.transcription || null, photoMemory: result.photoMemory || null, suspect: isSuspect, imageUrl: result.imageUrl || null, imageCaption: result.imageCaption || IMAGE_BRANDING, model: result.model || "NEXORA OMNI V1", memory: newMemory, tz: userTz });
   } catch (e) {
     console.error("[VERCEL] Handler error:", e.message, e.stack);
     return res.status(500).json({ error: e.message, reply: "J'ai eu un petit problème avec le serveur 😔\n\nRenvoie ton message, je te réponds tout de suite." });
