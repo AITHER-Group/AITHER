@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check api/chat.js && node --check api/models.js"
+    "check": "find . -path './.git' -prune -o -type f -name '*.js' -not -path './node_modules/*' -exec node --check {} \\;"
   }
 }
