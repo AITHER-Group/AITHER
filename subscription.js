@@ -452,6 +452,10 @@
                     font-weight:800;
                 }
 
+                .aither-plan-price s { color:#77778a; font-size:20px; font-weight:600; text-decoration:line-through; text-decoration-color:#e5484d; text-decoration-thickness:3px; margin-right:10px; }
+                .aither-promo-free { color:#30d158; }
+                .aither-promo-note { display:block; margin-top:6px; color:#30d158; font-size:11px; font-weight:700; letter-spacing:.04em; }
+
                 .aither-plan-price small {
                     color:#9999a5;
                     font-size:12px;
@@ -583,7 +587,12 @@
                     label = "Passer à FREE";
                 }
 
-                const badge = plan.popular
+                const promo = Date.now() < new Date("2027-01-08T23:59:59-04:00").getTime() && plan.price !== "0";
+                        const priceHTML = promo
+                            ? `<s>$${plan.price}</s><span class="aither-promo-free">$0</span><small> / mois</small><span class="aither-promo-note">GRATUIT 7 JOURS, TOUS LES MODELES</span>`
+                            : `$${plan.price}<small> / mois</small>`;
+
+                        const badge = plan.popular
                     ? '<span class="aither-plan-popular">POPULAIRE</span>'
                     : "";
 
@@ -593,7 +602,7 @@
                         <div class="aither-plan-name">${this.escapeHTML(plan.name)}</div>
                         <div class="aither-plan-description">${this.escapeHTML(plan.description)}</div>
                         <div class="aither-plan-price">
-                            $${plan.price}<small> / mois</small>
+                            ${priceHTML}
                         </div>
                         <div class="aither-plan-divider"></div>
                         <ul class="aither-plan-features">
