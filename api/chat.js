@@ -507,11 +507,16 @@ function getRequiredPlan(plan) {
     return ["FREE", "PRO", "ULTRA", "PREMIUM", "STUDIO"].includes(plan) ? plan : "FREE";
 }
 
+/* PROMO : tous les modeles gratuits jusqu'a cette date, quota du plan reel inchange */
+const PROMO_ENDS_AT = new Date(process.env.PROMO_ALL_FREE_UNTIL || "2027-01-08T23:59:59-04:00");
+function promoActive() { return Date.now() < PROMO_ENDS_AT.getTime(); }
+
 function planSatisfies(userPlan, requiredPlan, userRole = "USER") {
     // OWNER et ADMIN disposent d'un accès fonctionnel complet sans modifier
     // leur plan commercial. Le rôle est issu de Supabase app_metadata.
     const role = String(userRole || "USER").trim().toUpperCase();
     if (role === "OWNER" || role === "ADMIN") return true;
+        if (promoActive()) return true;
     const rank = { FREE: 0, PRO: 1, ULTRA: 2, PREMIUM: 3, STUDIO: 4 };
     return (rank[userPlan] ?? 0) >= (rank[requiredPlan] ?? 0);
 }
