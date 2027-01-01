@@ -575,7 +575,7 @@
             container.innerHTML = this.plans.map(plan => {
                 const current = this.currentPlan === plan.id;
                 const busy = this.busyPlan === plan.id;
-                const disabled = current || Boolean(this.busyPlan);
+                let disabled = current || Boolean(this.busyPlan);
 
                 let label = current
                     ? "Votre plan actuel"
@@ -588,6 +588,7 @@
                 }
 
                 const promo = Date.now() < new Date("2027-01-08T23:59:59-04:00").getTime() && plan.price !== "0";
+                        if (promo && !current) { label = "Inclus, gratuit 7 jours"; disabled = true; }
                         const priceHTML = promo
                             ? `<s>$${plan.price}</s><span class="aither-promo-free">$0</span><small> / mois</small><span class="aither-promo-note">GRATUIT 7 JOURS, TOUS LES MODELES</span>`
                             : `$${plan.price}<small> / mois</small>`;
