@@ -34,9 +34,11 @@
     return AITHER.hasFullAccess === true && ["OWNER", "ADMIN"].includes(AITHER.role);
   }
 
+  function promoActive() { return Date.now() < new Date("2027-01-08T23:59:59-04:00").getTime(); }
+
   function isLocked(model) {
     if (!model) return true;
-    if (isPrivileged()) return false;
+    if (isPrivileged() || promoActive()) return false;
     const userPlan = PLAN_RANK[AITHER.userPlan] !== undefined ? AITHER.userPlan : "FREE";
     const requiredPlan = PLAN_RANK[model.minPlan || "FREE"] !== undefined ? (model.minPlan || "FREE") : "ULTRA";
     return PLAN_RANK[userPlan] < PLAN_RANK[requiredPlan];
@@ -119,7 +121,7 @@
       button.setAttribute("aria-disabled", String(locked)); button.setAttribute("aria-pressed", String(selected));
       const info = document.createElement("div"), name = document.createElement("div"); name.className = "aither-model-name";
       const nameText = document.createElement("span"); nameText.textContent = model.name; name.appendChild(nameText);
-      if (model.minPlan && model.minPlan !== "FREE" && !isPrivileged()) { const plan = document.createElement("span"); plan.className = "aither-model-plan"; plan.textContent = "PRO · ULTRA"; name.appendChild(plan); }
+      if (model.minPlan && model.minPlan !== "FREE" && !isPrivileged()) { const plan = document.createElement("span"); plan.className = "aither-model-plan"; plan.textContent = promoActive() ? "GRATUIT 7 JOURS" : "PRO · ULTRA"; name.appendChild(plan); }
       const tagline = document.createElement("div"); tagline.className = "aither-model-provider"; tagline.textContent = model.tagline || "AITHER";
       info.append(name, tagline);
       const check = document.createElement("span"); check.className = "aither-model-check"; check.textContent = selected ? "✓" : "";
