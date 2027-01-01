@@ -2,14 +2,24 @@ name: Build AITHER APK
 on:
   push:
     branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/build-apk.yml"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  validate-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify JavaScript syntax
+        run: npm run check
+
   build:
+    needs: validate-web
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,11 +30,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Build debug APK
+        if: github.event_name == 'pull_request'
+        run: gradle -p android assembleDebug --stacktrace
       - name: Decode keystore
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.AITHER_KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aither.keystore"
       - name: Build signed APK
+        if: github.event_name != 'pull_request'
         env:
           AITHER_KEYSTORE_PATH: ${{ runner.temp }}/aither.keystore
           AITHER_KEYSTORE_PASSWORD: ${{ secrets.AITHER_KEYSTORE_PASSWORD }}
@@ -32,8 +47,10 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
         run: gradle -p android assembleRelease --stacktrace
       - name: Rename APK
+        if: github.event_name != 'pull_request'
         run: cp android/app/build/outputs/apk/release/app-release.apk AITHER.apk
       - name: Publish Release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
